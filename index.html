@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>指尖魔法 - 圣诞粒子 (手机版)</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #000; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; user-select: none; -webkit-tap-highlight-color: transparent; }
+        
+        /* 启动遮罩层 (解决手机浏览器自动播放限制) */
+        #start-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9); z-index: 999;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            color: white; text-align: center;
+        }
+        #start-btn {
+            margin-top: 20px; padding: 15px 40px; font-size: 18px;
+            background: linear-gradient(45deg, #00a8ff, #00ff88);
+            border: none; border-radius: 30px; color: #fff; font-weight: bold;
+            box-shadow: 0 0 20px rgba(0, 168, 255, 0.4);
+            animation: pulse 1.5s infinite;
+        }
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.05); } 100% { transform: scale(1); } }
+
+        .input_video { display: none; }
+        
+        /* 顶部状态简报 */
+        #status-bar {
+            position: absolute; top: 10px; left: 0; width: 100%;
+            text-align: center; pointer-events: none; z-index: 50;
+        }
+        .status-tag {
+            display: inline-block; background: rgba(0,0,0,0.5); 
+            border: 1px solid rgba(255,255,255,0.2);
+            padding: 4px 12px; border-radius: 12px; 
+            color: #ddd; font-size: 12px; margin: 0 4px;
+            backdrop-filter: blur(4px);
+        }
+        .active-tag { color: #00ff88; border-color: #00ff88; background: rgba(0,50,20,0.6); }
+
+        /* 底部控制面板 (手机端适配) */
+        #ui-container {
+            position: absolute; bottom: 0; left: 0; width: 100%;
+            background: rgba(10, 10, 15, 0.85);
+            backdrop-filter: blur(20px);
+            border-top: 1px solid rgba(255,255,255,0.1);
+            padding: 15px 0 25px 0; /* 底部留白适配全面屏 */
+            display: flex; flex-direction: column; gap: 15px;
+            z-index: 100; transform: translateY(0); transition: transform 0.3s;
+        }
+        
+        /* 隐藏UI按钮 */
+        #hide-ui-btn {
+            position: absolute; top: -30px; left: 50%; transform: translateX(-50%);
+            background: rgba(20,20,20,0.8); color: #fff;
+            padding: 5px 20px; border-radius: 10px 10px 0 0;
+            font-size: 12px; border: 1px solid rgba(255,255,255,0.1); border-bottom: none;
+        }
+
+        .row { display: flex; justify-content: center; align-items: center; gap: 15px; width: 100%; }
+        
+        select {
+            background: #222; color: #fff; border: 1px solid #444;
+            padding: 8px 12px; border-radius: 8px; font-size: 14px; outline: none;
+        }
+        
+        /* 滑块优化 */
+        .slider-box { display: flex; align-items: center; gap: 10px; width: 80%; max-width: 300px; }
+        input[type=range] { flex: 1; height: 4px; background: #444; border-radius: 2px; -webkit-appearance: none; }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%;
+            background: #fff; box-shadow: 0 0 10px rgba(255,255,255,0.5);
+        }
+        
+        .tip { font-size: 10px; color: #666; margin-top: 5px; text-align: center; }
+    </style>
+</head>
+<body>
+
+    <!-- 启动页 -->
+    <div id="start-overlay">
+        <h1>🎄 指尖魔法</h1>
+        <p style="font-size: 13px; color: #aaa; margin: 10px 0 30px;">推荐把手机固定在桌面上体验</p>
+        <button id="start-btn">开启摄像头体验</button>
+        <p class="tip">如无法启动，请点击右上角选择“在浏览器打开”<br>(推荐 Safari 或 Chrome)</p>
+    </div>
+
+    <video class="input_video" playsinline muted></video>
+    
+    <div id="status-bar">
+        <div id="st-left" class="status-tag">左手: 待机</div>
+        <div id="st-right" class="status-tag">右手: 待机</div>
+    </div>
+
+    <div id="ui-container">
+        <div id="hide-ui-btn">⬇ 收起控制台</div>
+        
+        <div class="row">
+            <select id="shape-select">
+                <option value="christmas-tree">🎄 圣诞树</option>
+                <option value="magic-circle">🔯 魔法阵</option>
+                <option value="galaxy">🌌 螺旋星系</option>
+                <option value="heart">❤️ 爱心</option>
+            </select>
+        </div>
+
+        <div class="row">
+            <div class="slider-box">
+                <span style="font-size:12px; color:#aaa;">粒子</span>
+                <!-- 手机端上限设为 100k，默认为 20k -->
+                <input type="range" id="particle-slider" min="10000" max="100000" step="10000" value="20000">
+                <span id="count-display" style="font-size:12px; width:40px; text-align:right; color:#00a8ff">20k</span>
+            </div>
+        </div>
+        <div class="tip">为了手机不发烫，粒子上限已锁定</div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <script>
+        // --- 核心配置 (手机性能模式) ---
+        const config = {
+            particleCount: 20000,
+            baseSize: 0.35, // 手机屏幕小，粒子调大一点更好看
+            shape: 'christmas-tree',
+            colors: {
+                treeGreen: [0.05, 0.4, 0.1], treeDark: [0.02, 0.2, 0.05], trunk: [0.35, 0.2, 0.1],
+                star: [1.0, 0.9, 0.1], redBall: [0.9, 0.1, 0.1], goldBall: [0.9, 0.7, 0.1], tinsel: [0.8, 0.8, 1.0]
+            }
+        };
+
+        let isRunning = false;
+
+        // --- 启动逻辑 ---
+        document.getElementById('start-btn').addEventListener('click', async () => {
+            document.getElementById('start-overlay').style.display = 'none';
+            initApp();
+        });
+
+        // UI 收起/展开
+        const uiContainer = document.getElementById('ui-container');
+        const hideBtn = document.getElementById('hide-ui-btn');
+        let isUiVisible = true;
+        hideBtn.addEventListener('click', () => {
+            isUiVisible = !isUiVisible;
+            uiContainer.style.transform = isUiVisible ? 'translateY(0)' : 'translateY(100%)';
+            hideBtn.innerText = isUiVisible ? '⬇ 收起' : '⬆ 设置';
+        });
+
+        // --- Three.js 初始化 ---
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x000000, 0.003);
+
+        const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 5, 80);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" }); // 关闭抗锯齿提升性能
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        document.body.appendChild(renderer.domElement);
+
+        let particles, geometry, material, targetPositions, velocities;
+
+        // --- 形状算法 (简化版) ---
+        const generators = {
+            'christmas-tree': (i, count) => {
+                const p = i / count;
+                let x,y,z,r,g,b;
+                if (p > 0.98) { // 星星
+                    const a=Math.random()*6.28, rad=Math.random()*2; x=rad*Math.cos(a); y=32+rad*Math.sin(a); z=(Math.random()-.5); [r,g,b]=config.colors.star;
+                } else if (p < 0.05) { // 树干
+                    const a=Math.random()*6.28, rad=Math.random()*2; x=rad*Math.cos(a); y=-30+Math.random()*10; z=rad*Math.sin(a); [r,g,b]=config.colors.trunk;
+                } else { // 树体
+                    const layers=6, lIdx=Math.floor(Math.pow(Math.random(),0.8)*layers), lH=50/layers, curY=30-(lIdx*lH), locH=Math.random()*lH;
+                    y=curY-locH; const maxR=4+(lIdx*5), slope=locH/lH, rad=maxR*(0.3+0.7*slope)*(0.8+Math.random()*0.4), a=Math.random()*6.28;
+                    x=rad*Math.cos(a); z=rad*Math.sin(a);
+                    const isEdge = rad > maxR * 0.85;
+                    if(isEdge && Math.random()>0.85) [r,g,b] = Math.random()>0.5 ? config.colors.redBall : config.colors.goldBall;
+                    else { const isD=Math.random()>0.6; const base=isD?config.colors.treeDark:config.colors.treeGreen; r=base[0]; g=base[1]; b=base[2]; }
+                }
+                return {x,y,z,r,g,b};
+            },
+            'magic-circle': (i, count) => {
+                const layer = Math.floor((i/count)*4), t=(i/count)*6.28*10;
+                let x,y,z,r,g,b;
+                if(layer===0){ const r1=25+Math.random(); x=Math.cos(t)*r1; z=Math.sin(t)*r1; y=0; r=0;g=0.8;b=1;}
+                else if(layer===1){ const r2=18; x=Math.cos(t)*r2; z=Math.sin(t)*r2; y=0; r=0.6;g=0;b=1;}
+                else if(layer===2){ const a=(i%6)*1.047; x=Math.cos(a)*Math.random()*18; z=Math.sin(a)*Math.random()*18; y=0; r=1;g=0.8;b=0.2;}
+                else { const h=Math.random()*30; x=Math.cos(t+h*0.3)*8; z=Math.sin(t+h*0.3)*8; y=h-10; r=0;g=0.5;b=1;}
+                return {x,y,z,r,g,b};
+            },
+            'galaxy': (i,count) => {
+                const arms=4, idx=i%arms, rad=5+Math.random()*35, ang=(idx/arms)*6.28+rad*0.3, spr=(Math.random()-.5)*rad*0.4;
+                const isCore=Math.random()<0.15;
+                if(isCore){ const rd=Math.random()*8; const th=Math.random()*6.28, ph=Math.random()*3.14; x=rd*Math.sin(ph)*Math.cos(th); y=rd*Math.sin(ph)*Math.sin(th); z=rd*Math.cos(ph); r=1;g=0.9;b=0.7;}
+                else { x=(rad+spr)*Math.cos(ang); z=(rad+spr)*Math.sin(ang); y=(Math.random()-.5)*4; const t=rad/40; r=0.6*(1-t); g=0.2*t; b=0.5+0.5*t; }
+                return {x,y,z,r,g,b};
+            },
+            'heart': (i, count) => {
+                const t=Math.random()*6.28, x=16*Math.pow(Math.sin(t),3), y=13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t);
+                return {x:x*1.2, y:(y+5)*1.2, z:(Math.random()-.5)*8, r:1, g:0.1, b:0.3};
+            }
+        };
+
+        function initParticles(count) {
+            if (particles) { scene.remove(particles); geometry.dispose(); material.dispose(); }
+            config.particleCount = count;
+            geometry = new THREE.BufferGeometry();
+            const pos = new Float32Array(count*3), col = new Float32Array(count*3);
+            targetPositions = new Float32Array(count*3), velocities = new Float32Array(count*3);
+
+            for(let i=0; i<count; i++) {
+                pos[i*3]=(Math.random()-.5)*200; pos[i*3+1]=(Math.random()-.5)*200; pos[i*3+2]=(Math.random()-.5)*200;
+                targetPositions[i*3]=pos[i*3]; targetPositions[i*3+1]=pos[i*3+1]; targetPositions[i*3+2]=pos[i*3+2];
+            }
+            geometry.setAttribute('position', new THREE.BufferAttribute(pos,3));
+            geometry.setAttribute('color', new THREE.BufferAttribute(col,3));
+
+            const sprite = new THREE.TextureLoader().load('https://raw.githubusercontent.com/mrdoob/three.js/master/examples/textures/sprites/spark1.png');
+            material = new THREE.PointsMaterial({
+                size: config.baseSize, vertexColors: true, map: sprite,
+                blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.9, sizeAttenuation: true
+            });
+            particles = new THREE.Points(geometry, material);
+            scene.add(particles);
+            updateShape(config.shape);
+        }
+
+        function updateShape(name) {
+            const gen = generators[name] || generators['christmas-tree'];
+            const attr = geometry.attributes.color;
+            for(let i=0; i<config.particleCount; i++) {
+                const d = gen(i, config.particleCount);
+                targetPositions[i*3]=d.x; targetPositions[i*3+1]=d.y; targetPositions[i*3+2]=d.z;
+                attr.setXYZ(i, d.r, d.g, d.b);
+            }
+            attr.needsUpdate = true;
+        }
+
+        // --- 交互与动画 ---
+        const handState = { left: {active:false, type:'neutral'}, right: {active:false, pinching:false, startX:0, startY:0} };
+        let rotX=0, rotY=0;
+
+        function onHandsResults(results) {
+            handState.left.active = false; handState.right.active = false;
+            const lTag = document.getElementById('st-left');
+            const rTag = document.getElementById('st-right');
+
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                for (const lm of results.multiHandLandmarks) {
+                    // 手机端判断：左半屏为右手(控制旋转)，右半屏为左手(控制物理)
+                    if (lm[0].x > 0.5) { // 屏幕右侧 (左手)
+                        handState.left.active = true;
+                        const d = (Math.hypot(lm[8].x-lm[0].x, lm[8].y-lm[0].y) + Math.hypot(lm[12].x-lm[0].x, lm[12].y-lm[0].y))/2;
+                        if(d>0.35) handState.left.type='explode'; else if(d<0.15) handState.left.type='implode'; else handState.left.type='neutral';
+                    } else { // 屏幕左侧 (右手)
+                        handState.right.active = true;
+                        const pinch = Math.hypot(lm[4].x-lm[8].x, lm[4].y-lm[8].y);
+                        if(pinch<0.06) {
+                            if(!handState.right.pinching) { handState.right.startX=lm[4].x; handState.right.startY=lm[4].y; handState.right.pinching=true; }
+                            else {
+                                rotY += (lm[4].x - handState.right.startX)*6;
+                                rotX += (lm[4].y - handState.right.startY)*6;
+                                handState.right.startX=lm[4].x; handState.right.startY=lm[4].y;
+                            }
+                        } else handState.right.pinching=false;
+                    }
+                }
+            }
+
+            // 更新顶部状态
+            if(handState.left.active) { lTag.classList.add('active-tag'); lTag.innerText = handState.left.type==='explode'?'左手: 扩散':(handState.left.type==='implode'?'左手: 聚合':'左手: 就绪'); }
+            else { lTag.classList.remove('active-tag'); lTag.innerText = '左手: 待机'; }
+            
+            if(handState.right.active) { rTag.classList.add('active-tag'); rTag.innerText = handState.right.pinching?'右手: 旋转中':'右手: 就绪'; }
+            else { rTag.classList.remove('active-tag'); rTag.innerText = '右手: 待机'; }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            particles.rotation.y += (rotY - particles.rotation.y)*0.1;
+            particles.rotation.x += (rotX - particles.rotation.x)*0.1;
+            if(!handState.right.pinching) rotY += 0.002; // 手机端自动旋转稍快一点
+
+            const pos = geometry.attributes.position.array;
+            let f = 0; if(handState.left.active) f = handState.left.type==='explode'?1 : (handState.left.type==='implode'?2:0);
+
+            for(let i=0; i<config.particleCount; i++) {
+                const idx=i*3;
+                let tx=targetPositions[idx], ty=targetPositions[idx+1], tz=targetPositions[idx+2];
+                if(f===1) { tx*=3.5; ty*=3.5; tz*=3.5; }
+                else if(f===2) { tx*=0.1; ty*=0.1; tz*=0.1; }
+                
+                velocities[idx] += (tx - pos[idx])*0.08; velocities[idx+1] += (ty - pos[idx+1])*0.08; velocities[idx+2] += (tz - pos[idx+2])*0.08;
+                velocities[idx] *= 0.8; velocities[idx+1] *= 0.8; velocities[idx+2] *= 0.8; // 手机端阻尼调小，反应更快
+                pos[idx]+=velocities[idx]; pos[idx+1]+=velocities[idx+1]; pos[idx+2]+=velocities[idx+2];
+            }
+            geometry.attributes.position.needsUpdate = true;
+            renderer.render(scene, camera);
+        }
+
+        function initApp() {
+            initParticles(config.particleCount);
+            animate();
+            
+            // MediaPipe 配置 (Lite模型，高性能)
+            const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
+            hands.setOptions({
+                maxNumHands: 2,
+                modelComplexity: 0, // 0 = Lite (手机端必须用这个，否则卡死)
+                minDetectionConfidence: 0.5,
+                minTrackingConfidence: 0.5
+            });
+            hands.onResults(onHandsResults);
+
+            const video = document.querySelector('.input_video');
+            const cameraUtils = new Camera(video, {
+                onFrame: async () => { await hands.send({image: video}); },
+                width: 480, height: 640, // 降低分辨率提升检测速度
+                facingMode: 'user' // 强制前置摄像头
+            });
+            cameraUtils.start();
+        }
+
+        // 窗口适配
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // UI 事件
+        document.getElementById('shape-select').addEventListener('change', (e) => { config.shape = e.target.value; updateShape(config.shape); });
+        
+        let to;
+        document.getElementById('particle-slider').addEventListener('input', (e) => {
+            const val = parseInt(e.target.value);
+            document.getElementById('count-display').innerText = (val/1000).toFixed(0)+'k';
+            clearTimeout(to); to = setTimeout(()=>initParticles(val), 300);
+        });
+
+    </script>
+</body>
+</html>
